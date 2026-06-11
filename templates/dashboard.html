@@ -1,0 +1,353 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block topbar_title %}Live Dashboard{% endblock %}
+
+{% block extra_head %}
+<style>
+  .lane-grid { display:grid; gap:18px; grid-template-columns:repeat(auto-fill, minmax(340px,1fr)); }
+  .lane-card {
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    overflow:hidden; transition:border-color 0.3s, box-shadow 0.3s;
+  }
+  .lane-card.signal-green  { border-color:var(--green);  box-shadow:0 0 14px rgba(0,255,136,0.12); }
+  .lane-card.signal-red    { border-color:var(--red);    box-shadow:0 0 8px rgba(255,51,85,0.07); }
+  .lane-card.signal-yellow { border-color:var(--yellow); }
+  .lane-card.ambulance     { border-color:var(--red); animation:amb-flash 0.7s infinite alternate; }
+  @keyframes amb-flash {
+    from { box-shadow:0 0 12px rgba(255,0,0,0.3); }
+    to   { box-shadow:0 0 36px rgba(255,0,0,0.7); }
+  }
+  .lane-header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:9px 14px; background:rgba(0,0,0,0.3); border-bottom:1px solid var(--border);
+  }
+  .lane-title { font-family:'Rajdhani',sans-serif; font-size:15px; font-weight:700; color:var(--accent); }
+  .lane-video { width:100%; height:195px; object-fit:cover; background:#060e1a; display:block; }
+  .lane-info  { padding:11px 14px; }
+  .lane-row   { display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; font-size:13px; }
+  .lane-stat  { color:var(--muted); }
+  .lane-val   { font-family:'Share Tech Mono',monospace; color:var(--text); }
+  .signal-panel {
+    display:flex; flex-direction:column; align-items:center;
+    background:#070e1b; border-radius:8px; padding:10px 8px; gap:5px;
+    border:1px solid rgba(26,48,80,0.6);
+  }
+  .signal-panel .timer { font-family:'Share Tech Mono',monospace; font-size:21px; font-weight:700; color:var(--text); margin-top:3px; }
+  .signal-bulb { width:34px; height:34px; border-radius:50%; border:2px solid rgba(255,255,255,0.12); }
+  .signal-bulb.red    { background:#2a0000; }
+  .signal-bulb.yellow { background:#2a1a00; }
+  .signal-bulb.green  { background:#002a0a; }
+  .signal-bulb.red.active    { background:var(--red);    box-shadow:0 0 16px var(--red); }
+  .signal-bulb.yellow.active { background:var(--yellow); box-shadow:0 0 16px var(--yellow); }
+  .signal-bulb.green.active  { background:var(--green);  box-shadow:0 0 16px var(--green); }
+  .density-bar { height:5px; border-radius:3px; background:var(--border); overflow:hidden; margin-top:6px; }
+  .density-fill { height:100%; border-radius:3px; transition:width 0.5s; }
+  .override-panel { padding:11px 14px; border-top:1px solid var(--border); }
+  .stat-box { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px 20px; text-align:center; }
+  .stat-num  { font-family:'Share Tech Mono',monospace; font-size:30px; color:var(--accent); }
+  .stat-label{ font-size:11px; color:var(--muted); letter-spacing:2px; text-transform:uppercase; margin-top:4px; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Top stats -->
+<div class="grid g-4 mb-3">
+  <div class="stat-box">
+    <div class="stat-num" id="stat-total-vehicles">0</div>
+    <div class="stat-label">Total Vehicles</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-num" id="stat-active-lanes">{{ num_lanes }}</div>
+    <div class="stat-label">Active Lanes</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-num" id="stat-amb-count" style="color:var(--red)">0</div>
+    <div class="stat-label">Ambulance Alerts</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-num" id="stat-green-lane">—</div>
+    <div class="stat-label">Current Green Lane</div>
+  </div>
+</div>
+
+<!-- Control buttons -->
+<div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap">
+  <button class="btn btn-success" id="btn-start" onclick="startSystem()">
+    <i class="bi bi-play-fill"></i> Start System
+  </button>
+  <button class="btn btn-danger" id="btn-stop" onclick="stopSystem()" style="display:none">
+    <i class="bi bi-stop-fill"></i> Stop System
+  </button>
+  <button class="btn btn-outline" id="btn-restart" onclick="restartSystem()" style="display:none">
+    <i class="bi bi-arrow-repeat"></i> Restart from Beginning
+  </button>
+  <a href="/analytics" class="btn btn-outline"><i class="bi bi-bar-chart"></i> Analytics</a>
+  <a href="/logs" class="btn btn-outline"><i class="bi bi-journal-text"></i> Logs</a>
+</div>
+
+<!-- Lane cards -->
+<div class="lane-grid" id="lane-grid">
+  {% for i in range(1, num_lanes + 1) %}
+  <div class="lane-card" id="lane-card-{{i}}">
+    <div class="lane-header">
+      <div class="lane-title"><i class="bi bi-camera-video"></i> Lane {{i}}</div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="badge badge-red" id="signal-badge-{{i}}">RED</span>
+        <span id="amb-badge-{{i}}" class="badge badge-red" style="display:none">🚨 AMB</span>
+      </div>
+    </div>
+
+    <div style="display:flex">
+      <div style="flex:1">
+        <img src="/video_feed/{{i}}" class="lane-video" alt="Lane {{i}}" />
+      </div>
+      <div style="padding:12px;display:flex;align-items:center">
+        <div class="signal-panel">
+          <div class="signal-bulb red"    id="bulb-red-{{i}}"></div>
+          <div class="signal-bulb yellow" id="bulb-yellow-{{i}}"></div>
+          <div class="signal-bulb green"  id="bulb-green-{{i}}"></div>
+          <div class="timer" id="timer-{{i}}">--</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lane-info">
+      <div class="lane-row">
+        <span class="lane-stat">Vehicles in Lane</span>
+        <span class="lane-val" id="count-{{i}}" style="color:var(--accent);font-size:16px;font-weight:700">0</span>
+      </div>
+      <div class="lane-row">
+        <span class="lane-stat">Waiting Time</span>
+        <span class="lane-val" id="wait-{{i}}">0s</span>
+      </div>
+      <div class="density-bar">
+        <div class="density-fill" id="density-bar-{{i}}" style="width:0%;background:var(--green)"></div>
+      </div>
+    </div>
+
+    <div class="override-panel">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:7px;letter-spacing:1px;text-transform:uppercase">Manual Override — Lane {{i}}</div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap">
+        <button class="btn btn-success" style="padding:5px 11px;font-size:12px" onclick="override({{i}},'GREEN',30)">
+          GREEN 30s
+        </button>
+        <button class="btn btn-warning" style="padding:5px 11px;font-size:12px" onclick="override({{i}},'YELLOW',5)">
+          YELLOW
+        </button>
+        <button class="btn btn-danger" style="padding:5px 11px;font-size:12px" onclick="override({{i}},'RED',60)">
+          RED 60s
+        </button>
+        <button class="btn btn-outline" style="padding:5px 11px;font-size:12px;border-color:var(--red);color:var(--red)" onclick="ambulanceOverride({{i}})">
+          🚨 AMB
+        </button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Charts + Signal history -->
+<div class="grid g-2 mt-2">
+  <div class="card">
+    <div class="card-header"><i class="bi bi-activity"></i> Vehicle Count per Lane</div>
+    <div class="card-body"><canvas id="chart-counts" height="110"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><i class="bi bi-clock-history"></i> Signal Cycle History</div>
+    <div class="card-body" style="height:150px;overflow-y:auto" id="cycle-log">
+      <div style="color:var(--muted);font-size:13px">Waiting for signal cycles...</div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const NUM_LANES = {{ num_lanes }};
+let ambCount = 0;
+let countChart;
+let systemRunning = false;
+
+// Chart
+function initChart() {
+  const labels = Array.from({length:NUM_LANES}, (_,i) => `Lane ${i+1}`);
+  const ctx    = document.getElementById('chart-counts').getContext('2d');
+  countChart   = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Vehicles',
+        data: Array(NUM_LANES).fill(0),
+        backgroundColor: 'rgba(0,212,255,0.45)',
+        borderColor:     'rgba(0,212,255,0.9)',
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color:'#4a6080' }, grid: { color:'rgba(26,48,80,0.5)' } },
+        y: { ticks: { color:'#4a6080' }, grid: { color:'rgba(26,48,80,0.5)' }, beginAtZero:true }
+      }
+    }
+  });
+}
+initChart();
+
+// Traffic update handler
+function onTrafficUpdate(d) {
+  const lanes = d.lanes || {};
+  let totalVehicles = 0, greenLane = '—';
+
+  for (let lid in lanes) {
+    const i    = parseInt(lid);
+    const lane = lanes[lid];
+    totalVehicles += lane.count || 0;
+
+    const signal   = lane.signal || 'RED';
+    const timeLeft = lane.time_left || 0;
+    const count    = lane.count || 0;
+    const wait     = lane.waiting_time ?? 0;
+    const amb      = lane.ambulance || false;
+
+    if (signal === 'GREEN') greenLane = `Lane ${i}`;
+
+    // Badge
+    const badge = document.getElementById(`signal-badge-${i}`);
+    if (badge) {
+      badge.textContent = signal;
+      badge.className   = 'badge ' + (signal==='GREEN'?'badge-green':signal==='YELLOW'?'badge-yellow':'badge-red');
+    }
+
+    // Bulbs
+    ['red','yellow','green'].forEach(c => {
+      const b = document.getElementById(`bulb-${c}-${i}`);
+      if (b) b.classList.remove('active');
+    });
+    const activeBulb = document.getElementById(`bulb-${signal.toLowerCase()}-${i}`);
+    if (activeBulb) activeBulb.classList.add('active');
+
+    // Timer
+    const timer = document.getElementById(`timer-${i}`);
+    if (timer) timer.textContent = timeLeft + 's';
+
+    // Count
+    const countEl = document.getElementById(`count-${i}`);
+    if (countEl) countEl.textContent = count;
+
+    // Waiting time
+    const waitEl = document.getElementById(`wait-${i}`);
+    if (waitEl) waitEl.textContent = wait + 's';
+
+    // Density bar
+    const bar = document.getElementById(`density-bar-${i}`);
+    if (bar) {
+      const pct = Math.min(count * 4, 100);
+      bar.style.width      = pct + '%';
+      bar.style.background = pct > 70 ? 'var(--red)' : pct > 40 ? 'var(--yellow)' : 'var(--green)';
+    }
+
+    // Card border
+    const card = document.getElementById(`lane-card-${i}`);
+    if (card) {
+      card.className = `lane-card signal-${signal.toLowerCase()}${amb?' ambulance':''}`;
+    }
+
+    // Amb badge
+    const ambBadge = document.getElementById(`amb-badge-${i}`);
+    if (ambBadge) ambBadge.style.display = amb ? 'inline-block' : 'none';
+
+    if (countChart) countChart.data.datasets[0].data[i - 1] = count;
+  }
+
+  if (countChart) countChart.update('none');
+  document.getElementById('stat-total-vehicles').textContent = totalVehicles;
+  document.getElementById('stat-green-lane').textContent     = greenLane;
+}
+
+// Signal history
+socket.on('signal_change', d => {
+  const log = document.getElementById('cycle-log');
+  const ts  = new Date().toLocaleTimeString('en-IN', {hour12:false});
+  const clr = d.signal==='GREEN'?'var(--green)':d.signal==='YELLOW'?'var(--yellow)':'var(--red)';
+  const reason = d.reason ? ` <span style="color:var(--muted);font-size:11px">[${d.reason}]</span>` : '';
+  const entry  = document.createElement('div');
+  entry.style.cssText = 'border-bottom:1px solid var(--border);padding:5px 0;font-size:12px';
+  entry.innerHTML = `<span class="mono" style="color:var(--muted)">${ts}</span>
+    &nbsp; Lane <b>${d.lane}</b> → <b style="color:${clr}">${d.signal}</b>
+    ${d.duration?`<span style="color:var(--muted)"> for ${d.duration}s</span>`:''}${reason}`;
+  log.insertBefore(entry, log.firstChild);
+  if (log.children.length > 30) log.removeChild(log.lastChild);
+});
+
+socket.on('ambulance_alert', d => {
+  ambCount++;
+  document.getElementById('stat-amb-count').textContent = ambCount;
+});
+
+// System controls
+function startSystem() {
+  fetch('/start_system', {method:'POST'}).then(r=>r.json()).then(d => {
+    if (d.status === 'started') {
+      systemRunning = true;
+      document.getElementById('btn-start').style.display   = 'none';
+      document.getElementById('btn-stop').style.display    = 'inline-flex';
+      document.getElementById('btn-restart').style.display = 'inline-flex';
+    } else {
+      showToast(d.message || 'Cannot start. Configure camera feeds first.', 'error');
+    }
+  });
+}
+
+function stopSystem() {
+  fetch('/stop_system', {method:'POST'}).then(r=>r.json()).then(() => {
+    systemRunning = false;
+    document.getElementById('btn-start').style.display   = 'inline-flex';
+    document.getElementById('btn-stop').style.display    = 'none';
+    document.getElementById('btn-restart').style.display = 'inline-flex';
+    showToast('System stopped.', 'info');
+  });
+}
+
+function restartSystem() {
+  if (!confirm('This will stop the system and take you back to the Setup page to configure from scratch. Continue?')) return;
+  fetch('/stop_system', {method:'POST'}).then(() =>
+    fetch('/restart_system', {method:'POST'})
+  ).then(() => {
+    window.location.href = '/setup';
+  });
+}
+
+function override(lane, signal, duration) {
+  fetch(`/api/lane/${lane}/override`, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({signal, duration})
+  }).then(r=>r.json()).then(() => {
+    showToast(`Lane ${lane} → ${signal} for ${duration}s`, 'success', 2000);
+  });
+}
+
+function ambulanceOverride(lane) {
+  fetch(`/api/ambulance_override/${lane}`, {method:'POST'}).then(r=>r.json()).then(() => {
+    ambCount++;
+    document.getElementById('stat-amb-count').textContent = ambCount;
+    showToast(`Ambulance priority set for Lane ${lane}`, 'ambulance');
+  });
+}
+
+// Show restart button if system was already running on page load
+socket.on('system_state', d => {
+  if (d.running) {
+    systemRunning = true;
+    document.getElementById('btn-start').style.display   = 'none';
+    document.getElementById('btn-stop').style.display    = 'inline-flex';
+    document.getElementById('btn-restart').style.display = 'inline-flex';
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+{% block topbar_title %}Analytics{% endblock %}
+
+{% block content %}
+<div class="grid g-3 mb-3">
+  <div class="stat-box card" style="text-align:center;padding:20px">
+    <div style="font-family:'Share Tech Mono',monospace;font-size:36px;color:var(--accent)">
+      {{ stats.get('total_cycles', 0) }}
+    </div>
+    <div style="font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-top:4px">
+      Full Signal Cycles<br>
+      <span style="font-size:10px;color:var(--muted)">(1 cycle = all lanes got green once)</span>
+    </div>
+  </div>
+  <div class="stat-box card" style="text-align:center;padding:20px">
+    <div style="font-family:'Share Tech Mono',monospace;font-size:36px;color:var(--green)">
+      {{ stats.get('total_vehicles_seen', 0) }}
+    </div>
+    <div style="font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-top:4px">Total Vehicles Logged</div>
+  </div>
+  <div class="stat-box card" style="text-align:center;padding:20px">
+    <div style="font-family:'Share Tech Mono',monospace;font-size:36px;color:var(--red)">
+      {{ stats.get('ambulance_events', 0) }}
+    </div>
+    <div style="font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-top:4px">Ambulance Events</div>
+  </div>
+</div>
+
+<div class="grid g-2 mb-3">
+  <div class="card">
+    <div class="card-header"><i class="bi bi-bar-chart"></i> Hourly Vehicle Distribution</div>
+    <div class="card-body"><canvas id="hourly-chart" height="180"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><i class="bi bi-pie-chart"></i> Vehicle Type Breakdown</div>
+    <div class="card-body"><canvas id="type-chart" height="180"></canvas></div>
+  </div>
+</div>
+
+<!-- Vehicle type counts table -->
+{% if stats.get('vehicle_type_counts') %}
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-list-ul"></i> Vehicle Type Summary</div>
+  <div class="card-body" style="padding:0">
+    <table>
+      <thead><tr><th>Vehicle Type</th><th>Count</th><th>% of Total</th></tr></thead>
+      <tbody>
+        {% set total = stats.get('total_vehicles_seen', 1) %}
+        {% for vtype, cnt in stats.get('vehicle_type_counts', {}).items() %}
+        <tr>
+          <td>{{ vtype }}</td>
+          <td class="mono" style="color:var(--accent)">{{ cnt }}</td>
+          <td class="mono" style="color:var(--muted)">{{ "%.1f"|format(cnt / total * 100) }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header"><i class="bi bi-download"></i> Export</div>
+  <div class="card-body" style="display:flex;gap:12px;flex-wrap:wrap">
+    <a href="/logs" class="btn btn-outline"><i class="bi bi-journal-text"></i> View Event Logs</a>
+    <a href="/api/analytics" class="btn btn-outline" target="_blank"><i class="bi bi-braces"></i> JSON API</a>
+    <a href="/logs/vehicle_log.csv" download class="btn btn-outline"><i class="bi bi-filetype-csv"></i> Download Vehicle CSV</a>
+    <a href="/logs/traffic_cycles.csv" download class="btn btn-outline"><i class="bi bi-filetype-csv"></i> Download Cycle CSV</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const hourlyData = {{ stats.get('hourly_counts', {})|tojson }};
+const typeData   = {{ stats.get('vehicle_type_counts', {})|tojson }};
+const hours      = Array.from({length:24}, (_,i) => i);
+const totalByHour = hours.map(h => {
+  const ld = hourlyData[String(h)] || {};
+  return Object.values(ld).reduce((a,b)=>a+b, 0);
+});
+
+// Hourly chart
+new Chart(document.getElementById('hourly-chart'), {
+  type: 'line',
+  data: {
+    labels: hours.map(h => h+':00'),
+    datasets: [{
+      label: 'Vehicles',
+      data: totalByHour,
+      borderColor: 'rgba(0,212,255,0.9)',
+      backgroundColor: 'rgba(0,212,255,0.1)',
+      fill: true, tension: 0.4
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { display:false } },
+    scales: {
+      x: { ticks:{color:'#4a6080'}, grid:{color:'rgba(26,48,80,0.5)'} },
+      y: { ticks:{color:'#4a6080'}, grid:{color:'rgba(26,48,80,0.5)'}, beginAtZero:true }
+    }
+  }
+});
+
+// Vehicle type pie
+const typeLabels = Object.keys(typeData);
+const typeValues = Object.values(typeData);
+const typeBg     = ['rgba(0,212,255,0.7)','rgba(0,255,136,0.7)','rgba(255,102,0,0.7)',
+                    'rgba(255,51,85,0.7)','rgba(255,204,0,0.7)','rgba(200,100,255,0.7)'];
+new Chart(document.getElementById('type-chart'), {
+  type: 'doughnut',
+  data: {
+    labels: typeLabels,
+    datasets: [{ data: typeValues, backgroundColor: typeBg }]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { labels: { color:'#c8ddef', font:{size:12} } } }
+  }
+});
+</script>
+{% endblock %}

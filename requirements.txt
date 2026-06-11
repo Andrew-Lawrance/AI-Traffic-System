@@ -1,0 +1,11 @@
+flask==3.0.3
+flask-socketio==5.3.6
+opencv-python-headless==4.9.0.80
+ultralytics==8.2.56
+numpy==1.26.4
+torch>=2.0.0
+torchvision>=0.15.0
+pillow==10.3.0
+eventlet==0.36.1
+python-engineio==4.9.1
+python-socketio==5.11.3

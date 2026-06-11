@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Logs{% endblock %}
+{% block topbar_title %}Event Logs{% endblock %}
+
+{% block extra_head %}
+<style>
+  .filter-bar {
+    display:flex; gap:10px; flex-wrap:wrap;
+    padding:12px 20px; border-bottom:1px solid var(--border);
+    background:rgba(0,0,0,0.2); align-items:center;
+  }
+  .filter-bar select, .filter-bar input {
+    width:auto; min-width:120px; font-size:12px; padding:6px 10px;
+  }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th {
+    padding:9px 12px; background:rgba(0,212,255,0.07);
+    color:var(--accent); font-size:11px; text-align:left;
+    letter-spacing:1px; text-transform:uppercase;
+    border-bottom:1px solid var(--border); white-space:nowrap;
+    position:sticky; top:0; z-index:2; background:#0a1628;
+  }
+  td { padding:8px 12px; border-bottom:1px solid rgba(26,48,80,0.4); vertical-align:middle; }
+  tr:hover td { background:rgba(0,212,255,0.03); }
+  .color-dot {
+    display:inline-block; width:11px; height:11px; border-radius:50%;
+    border:1px solid rgba(255,255,255,0.2); margin-right:5px; vertical-align:middle;
+  }
+  .export-bar { display:flex; gap:10px; padding:12px 20px; border-top:1px solid var(--border); background:rgba(0,0,0,0.15); }
+  .scroll-table { overflow-x:auto; max-height:520px; overflow-y:auto; }
+  .empty-state { text-align:center; color:var(--muted); padding:50px 20px; font-size:14px; }
+  /* Ambulance row highlight */
+  tr.amb-row td { background:rgba(255,0,0,0.05); }
+  tr.amb-row:hover td { background:rgba(255,0,0,0.09); }
+  /* Override row highlight */
+  tr.ovr-row td { background:rgba(255,204,0,0.04); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+
+  <div class="filter-bar">
+    <select id="f-lane"    onchange="applyFilters()">
+      <option value="">All Lanes</option>
+      {% for i in range(1,17) %}<option value="Lane {{ i }}">Lane {{ i }}</option>{% endfor %}
+    </select>
+    <select id="f-type"    onchange="applyFilters()">
+      <option value="">All Types</option>
+      <option>Car</option><option>Motorcycle</option><option>Bus</option>
+      <option>Truck</option><option>Ambulance</option><option>Override</option>
+    </select>
+    <select id="f-signal"  onchange="applyFilters()">
+      <option value="">All Signals</option>
+      <option>GREEN</option><option>RED</option><option>YELLOW</option>
+    </select>
+    <select id="f-color"   onchange="applyFilters()">
+      <option value="">All Colors</option>
+      <option>White</option><option>Black</option><option>Silver</option>
+      <option>Red</option><option>Blue</option><option>Yellow</option>
+      <option>Green</option><option>Grey</option><option>Orange</option>
+    </select>
+    <div style="margin-left:auto; display:flex; align-items:center; gap:10px">
+      <span id="rec-count" style="font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--muted)"></span>
+      <!-- Auto-refresh toggle -->
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;text-transform:uppercase;letter-spacing:1px">
+        <input type="checkbox" id="auto-refresh" checked style="width:auto;min-width:auto" onchange="toggleAutoRefresh()"/>
+        Auto-refresh
+      </label>
+      <button class="btn btn-outline" style="padding:4px 12px;font-size:11px" onclick="loadLogs(true)">
+        <i class="bi bi-arrow-clockwise"></i> Refresh
+      </button>
+    </div>
+  </div>
+
+  <div class="scroll-table">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Time</th>
+          <th>Date</th>
+          <th>Lane</th>
+          <th>Type</th>
+          <th>Color</th>
+          <th>Signal</th>
+          <th>Confidence</th>
+        </tr>
+      </thead>
+      <tbody id="log-tbody">
+        <tr><td colspan="8" class="empty-state">
+          <i class="bi bi-hourglass-split"></i> Loading...
+        </td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="export-bar">
+    <a href="/logs/vehicle_log.csv" download class="btn btn-outline" style="font-size:12px">
+      <i class="bi bi-filetype-csv"></i> Download CSV
+    </a>
+    <span id="export-info" style="color:var(--muted);font-size:12px;align-self:center"></span>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const C_HEX = {
+  White:'#f0f0f0',Black:'#222',Silver:'#aaa',Red:'#ff3355',
+  Blue:'#3399ff',Yellow:'#ffcc00',Green:'#00cc55',Orange:'#ff6600',
+  Grey:'#888',Unknown:'#444'
+};
+const TYPE_ICON = {
+  Car:'🚗', Motorcycle:'🏍️', Bus:'🚌', Truck:'🚛',
+  Bicycle:'🚲', Ambulance:'🚑', Override:'⚙️'
+};
+
+function colorDot(c) {
+  return `<span class="color-dot" style="background:${C_HEX[c]||'#444'}"></span>${c||'—'}`;
+}
+function sigBadge(s) {
+  const cls = s==='GREEN'?'badge-green':s==='RED'?'badge-red':'badge-yellow';
+  return `<span class="badge ${cls}">${s||'—'}</span>`;
+}
+
+// ── Store ALL logs, apply filters client-side ─────────────────────────────────
+let allLogs     = [];
+let autoTimer   = null;
+let autoEnabled = true;
+
+// Read current filter values
+function getFilters() {
+  return {
+    lane:   document.getElementById('f-lane').value,
+    type:   document.getElementById('f-type').value.toLowerCase(),
+    signal: document.getElementById('f-signal').value,
+    color:  document.getElementById('f-color').value.toLowerCase(),
+  };
+}
+
+// Apply filters to allLogs and re-render WITHOUT fetching new data
+function applyFilters() {
+  const f = getFilters();
+  const filtered = allLogs.filter(v => {
+    if (f.lane   && String(v.lane) !== f.lane)                     return false;
+    if (f.type   && (v.vehicle_type||'').toLowerCase() !== f.type) return false;
+    if (f.signal && v.signal !== f.signal)                          return false;
+    if (f.color  && (v.color||'').toLowerCase() !== f.color)       return false;
+    return true;
+  });
+  renderTable(filtered);
+}
+
+// Fetch fresh data then apply existing filters
+function loadLogs(force) {
+  fetch('/api/vehicle_logs?n=1000')
+    .then(r => r.json())
+    .then(d => {
+      allLogs = d.logs || [];
+      document.getElementById('rec-count').textContent = allLogs.length + ' records';
+      // Apply existing filters — do NOT reset them
+      applyFilters();
+    })
+    .catch(() => {});
+}
+
+function renderTable(logs) {
+  const tbody = document.getElementById('log-tbody');
+  document.getElementById('export-info').textContent = `Showing ${logs.length} records`;
+
+  if (!logs.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">
+      No records match the current filters.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = logs.map((v, i) => {
+    const rowClass = v.is_ambulance ? 'amb-row' : v.vehicle_type==='Override' ? 'ovr-row' : '';
+    return `<tr class="${rowClass}">
+      <td class="mono" style="color:var(--muted);font-size:11px">${i+1}</td>
+      <td class="mono" style="font-size:12px;color:var(--accent)">${v.time||v.timestamp?.slice(11,19)||'—'}</td>
+      <td style="color:var(--muted);font-size:11px">${v.date||v.timestamp?.slice(0,10)||'—'}</td>
+      <td><span class="badge badge-blue">${v.lane}</span></td>
+      <td>
+        <span style="font-weight:600">${TYPE_ICON[v.vehicle_type]||'🚗'} ${v.vehicle_type||'—'}</span>
+        ${v.is_ambulance?'<span class="badge badge-red" style="margin-left:4px;font-size:10px">PRIORITY</span>':''}
+      </td>
+      <td>${v.vehicle_type==='Override'||v.vehicle_type==='Ambulance'?'<span style="color:var(--muted)">—</span>':colorDot(v.color)}</td>
+      <td>${sigBadge(v.signal)}</td>
+      <td class="mono" style="color:var(--muted);font-size:12px">
+        ${v.vehicle_type==='Override'?'Manual':v.confidence||'—'}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function toggleAutoRefresh() {
+  autoEnabled = document.getElementById('auto-refresh').checked;
+  if (autoEnabled) startAutoRefresh();
+  else             stopAutoRefresh();
+}
+
+function startAutoRefresh() {
+  stopAutoRefresh();
+  autoTimer = setInterval(() => loadLogs(), 5000);
+}
+
+function stopAutoRefresh() {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+}
+
+// On load
+document.addEventListener('DOMContentLoaded', () => {
+  loadLogs();
+  startAutoRefresh();
+});
+
+// SocketIO: on new vehicle data, reload logs (filters preserved)
+socket.on('traffic_update', () => {
+  if (autoEnabled) loadLogs();
+});
+socket.on('ambulance_alert', () => {
+  if (autoEnabled) loadLogs();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block topbar_title %}AI Traffic Management System{% endblock %}
+
+{% block content %}
+<div style="max-width:860px; margin:0 auto; padding-top:20px">
+
+  <!-- Hero -->
+  <div class="card mb-3" style="background: linear-gradient(135deg, #0a1628 0%, #0d1f35 100%); border-color: var(--accent); position: relative; overflow: hidden;">
+    <div style="position:absolute; top:-40px; right:-40px; width:200px; height:200px; border-radius:50%; background: radial-gradient(circle, rgba(0,212,255,0.08) 0%, transparent 70%);"></div>
+    <div class="card-body" style="padding:40px">
+      <div style="display:flex; align-items:center; gap:16px; margin-bottom:20px">
+        <div style="font-size:54px">🇮🇳</div>
+        <div>
+          <div style="font-family:'Rajdhani',sans-serif; font-size:28px; font-weight:700; color:var(--accent)">AI TRAFFIC MANAGEMENT SYSTEM</div>
+          <div style="color:var(--muted); font-size:13px; letter-spacing:2px; text-transform:uppercase">Smart City Initiative — Government of India</div>
+        </div>
+      </div>
+      <p style="color:var(--text); line-height:1.7; margin-bottom:24px; font-size:15px">
+        Adaptive, AI-powered traffic signal control using YOLOv8 real-time vehicle detection.
+        Supports N-lane intersections, ambulance priority, live CCTV feeds, and full analytics dashboard.
+      </p>
+      <div style="display:flex; gap:12px; flex-wrap:wrap">
+        <a href="/setup" class="btn btn-primary"><i class="bi bi-play-circle"></i> Start Setup</a>
+        <a href="/dashboard" class="btn btn-outline"><i class="bi bi-layout-wtf"></i> Open Dashboard</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feature Grid -->
+  <div class="grid g-3 mb-3">
+    {% set features = [
+      ('bi-camera-video-fill','Real-Time Detection','YOLOv8 processes N live CCTV feeds simultaneously, classifying cars, trucks, buses, bikes, and more.'),
+      ('bi-traffic-light','Adaptive Signals','Green time computed per-lane from vehicle density, type weights, and time-of-day patterns.'),
+      ('bi-ambulance','Ambulance Priority','Emergency vehicles trigger instant signal preemption — clearing all lanes in <3 seconds.'),
+      ('bi-graph-up','Analytics Dashboard','Hourly traffic trends, peak hour detection, density heatmaps, and CSV export.'),
+      ('bi-shield-check','Manual Override','Operators can override any signal via dashboard or API for incidents and VIP movements.'),
+      ('bi-cloud-upload','RTSP + File Feed','Accept live RTSP camera streams or uploaded video files per lane.'),
+    ] %}
+    {% for icon, title, desc in features %}
+    <div class="card">
+      <div class="card-body">
+        <div style="font-size:28px; color:var(--accent); margin-bottom:10px"><i class="bi {{icon}}"></i></div>
+        <div style="font-family:'Rajdhani',sans-serif; font-size:16px; font-weight:700; color:var(--text); margin-bottom:6px">{{title}}</div>
+        <div style="font-size:13px; color:var(--muted); line-height:1.5">{{desc}}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Quick Start -->
+  <div class="card">
+    <div class="card-header"><i class="bi bi-lightning-charge"></i> Quick Start Guide</div>
+    <div class="card-body">
+      <div style="display:flex; flex-direction:column; gap:14px">
+        {% for step, label, sub in [
+          ('01','Setup System','Choose number of lanes (1–16) and configure timing parameters.'),
+          ('02','Configure Feeds','Upload video files or enter RTSP URLs for each lane camera.'),
+          ('03','Start System','AI begins detecting vehicles and adapting signal timings in real time.'),
+          ('04','Monitor Dashboard','Watch live feeds, signal states, vehicle counts, and ambulance alerts.'),
+        ] %}
+        <div style="display:flex; align-items:flex-start; gap:16px">
+          <div style="font-family:'Share Tech Mono',monospace; font-size:24px; color:var(--accent); min-width:40px">{{step}}</div>
+          <div>
+            <div style="font-weight:600; margin-bottom:2px">{{label}}</div>
+            <div style="font-size:13px; color:var(--muted)">{{sub}}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
