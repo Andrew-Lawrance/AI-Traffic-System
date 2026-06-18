@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}System Setup{% endblock %}
+{% block topbar_title %}System Setup{% endblock %}
+
+{% block content %}
+<div style="max-width:640px; margin:0 auto">
+  <div class="card">
+    <div class="card-header"><i class="bi bi-sliders"></i> Initialize Traffic System</div>
+    <div class="card-body">
+      <form method="POST" action="/setup">
+        <div class="form-group">
+          <label>Number of Lanes at Intersection</label>
+          <select name="num_lanes" id="num_lanes">
+            {% for n in range(1, 17) %}
+            <option value="{{n}}" {% if n==4 %}selected{% endif %}>{{n}} Lane{% if n>1 %}s{% endif %}</option>
+            {% endfor %}
+          </select>
+          <div style="font-size:12px; color:var(--muted); margin-top:6px">Supports 1–16 lanes. Each lane will have its own camera feed and signal.</div>
+        </div>
+
+        <div class="form-group">
+          <label>Intersection Location / Name</label>
+          <input type="text" name="location" placeholder="e.g., NH48 Chennai–Bangalore, Ambattur Junction" />
+        </div>
+
+        <div class="form-group">
+          <label>Minimum Green Time (seconds)</label>
+          <input type="number" name="min_green" value="10" min="5" max="30" />
+        </div>
+        <div class="form-group">
+          <label>Maximum Green Time (seconds)</label>
+          <input type="number" name="max_green" value="90" min="30" max="180" />
+        </div>
+        <div class="form-group">
+          <label>YOLOv8 Model Variant</label>
+          <select name="model_variant">
+            <option value="yolov8n.pt">YOLOv8 Nano (fastest, edge devices)</option>
+            <option value="yolov8s.pt" selected>YOLOv8 Small (balanced)</option>
+            <option value="yolov8m.pt">YOLOv8 Medium (higher accuracy)</option>
+            <option value="yolov8l.pt">YOLOv8 Large (server GPU recommended)</option>
+          </select>
+        </div>
+
+        <div style="display:flex; gap:12px; margin-top:24px">
+          <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle"></i> Initialize System</button>
+          <a href="/" class="btn btn-outline">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Lane preview -->
+  <div class="card mt-2" id="lane-preview" style="display:none">
+    <div class="card-header"><i class="bi bi-eye"></i> Lane Configuration Preview</div>
+    <div class="card-body" id="lane-preview-body"></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('num_lanes').addEventListener('change', function() {
+  const n = parseInt(this.value);
+  const body = document.getElementById('lane-preview-body');
+  body.innerHTML = '';
+  for (let i = 1; i <= n; i++) {
+    body.innerHTML += `
+      <div style="display:flex; align-items:center; gap:14px; padding:10px 0; border-bottom:1px solid var(--border)">
+        <div style="width:32px; height:32px; border-radius:50%; background:var(--panel); border:2px solid var(--accent); display:flex; align-items:center; justify-content:center; font-family:'Share Tech Mono',monospace; font-size:13px; color:var(--accent)">${i}</div>
+        <div><div style="font-weight:600">Lane ${i}</div><div style="font-size:12px; color:var(--muted)">Camera feed to be assigned</div></div>
+        <div class="badge badge-blue" style="margin-left:auto">PENDING</div>
+      </div>`;
+  }
+  document.getElementById('lane-preview').style.display = 'block';
+});
+</script>
+{% endblock %}

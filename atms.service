@@ -1,0 +1,19 @@
+[Unit]
+Description=AI Traffic Management System — Government of India
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+User=pi
+WorkingDirectory=/opt/ai_traffic_system
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/ai_traffic_system/venv/bin/python run.py --host 0.0.0.0 --port 5000
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=atms
+
+[Install]
+WantedBy=multi-user.target

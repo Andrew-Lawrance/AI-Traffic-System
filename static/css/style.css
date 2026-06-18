@@ -1,0 +1,111 @@
+/* AI Traffic Management System - Extra Styles */
+/* These extend base.html CSS variables */
+
+/* ── Animated signal ring ── */
+.signal-ring {
+  position: relative;
+  display: inline-block;
+}
+.signal-ring::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  opacity: 0;
+  animation: ring-pulse 2s ease-out infinite;
+}
+@keyframes ring-pulse {
+  0%   { transform: scale(1);   opacity: 0.8; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar       { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #050a14; }
+::-webkit-scrollbar-thumb { background: #1a3050; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #00d4ff; }
+
+/* ── Loading shimmer ── */
+.shimmer {
+  background: linear-gradient(90deg, #0a1628 25%, #0d1f35 50%, #0a1628 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ── Tooltip ── */
+[data-tip] { position: relative; cursor: help; }
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: 120%; left: 50%;
+  transform: translateX(-50%);
+  background: #0d1f35;
+  border: 1px solid #1a3050;
+  color: #c8ddef;
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+  z-index: 999;
+  pointer-events: none;
+}
+
+/* ── Notification toast ── */
+#toast-container {
+  position: fixed; bottom: 24px; right: 24px;
+  z-index: 9999; display: flex; flex-direction: column; gap: 10px;
+}
+.toast {
+  background: #0a1628; border: 1px solid #1a3050;
+  border-radius: 8px; padding: 12px 18px;
+  font-size: 13px; color: #c8ddef;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  animation: toast-in 0.3s ease;
+  min-width: 240px;
+}
+.toast.success { border-color: #00ff88; }
+.toast.error   { border-color: #ff3355; }
+.toast.warning { border-color: #ffcc00; }
+@keyframes toast-in {
+  from { transform: translateY(20px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+/* ── Page transitions ── */
+.page-content { animation: fade-in 0.3s ease; }
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Video feed container ── */
+.feed-wrapper {
+  position: relative; overflow: hidden;
+  background: #060e1a;
+}
+.feed-wrapper .feed-overlay {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.3) 0%, transparent 30%, transparent 70%, rgba(0,0,0,0.4) 100%);
+}
+
+/* ── Blinking red dot for alerts ── */
+.blink-red {
+  animation: blink 0.5s step-start infinite;
+  color: #ff3355;
+}
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+/* ── Responsive tweaks ── */
+@media (max-width: 960px) {
+  .sidebar { transform: translateX(-260px); transition: transform 0.3s; }
+  .sidebar.open { transform: translateX(0); }
+  .main { margin-left: 0; }
+}

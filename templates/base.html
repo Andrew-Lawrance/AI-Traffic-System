@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}AI Traffic Management System{% endblock %} — Government of India</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Noto+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    :root {
+      --bg:        #050a14;
+      --panel:     #0a1628;
+      --border:    #1a3050;
+      --accent:    #00d4ff;
+      --green:     #00ff88;
+      --red:       #ff3355;
+      --yellow:    #ffcc00;
+      --orange:    #ff6600;
+      --text:      #c8ddef;
+      --muted:     #4a6080;
+      --india-saf: #FF9933;
+      --india-whi: #FFFFFF;
+      --india-grn: #138808;
+      --india-blu: #000080;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Noto Sans', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      overflow-x: hidden;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 260px;
+      min-height: 100vh;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      left: 0; top: 0; bottom: 0;
+      z-index: 100;
+    }
+    .sidebar-logo {
+      padding: 20px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-logo .ashoka {
+      font-size: 28px; color: var(--india-blu);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .sidebar-logo .system-name {
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 15px; font-weight: 700;
+      color: var(--accent); letter-spacing: 1px;
+      line-height: 1.2; margin-top: 4px;
+    }
+    .sidebar-logo .gov-label {
+      font-size: 10px; color: var(--muted);
+      letter-spacing: 2px; text-transform: uppercase;
+    }
+    .tricolor-bar {
+      height: 4px;
+      background: linear-gradient(90deg, var(--india-saf) 33%, var(--india-whi) 33% 66%, var(--india-grn) 66%);
+    }
+    nav { flex: 1; padding: 16px 0; }
+    .nav-section {
+      padding: 6px 16px 4px;
+      font-size: 10px; letter-spacing: 2px;
+      color: var(--muted); text-transform: uppercase;
+    }
+    .nav-link {
+      display: flex; align-items: center; gap: 12px;
+      padding: 11px 20px;
+      color: var(--muted); text-decoration: none;
+      font-size: 14px; font-weight: 500;
+      border-left: 3px solid transparent;
+      transition: all 0.2s;
+    }
+    .nav-link:hover, .nav-link.active {
+      color: var(--accent);
+      background: rgba(0, 212, 255, 0.07);
+      border-left-color: var(--accent);
+    }
+    .nav-link i { font-size: 16px; }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--red); margin-left: auto;
+      animation: pulse 2s infinite;
+    }
+    .status-dot.active { background: var(--green); }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    .sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--muted);
+    }
+
+    /* ── Main Content ── */
+    .main {
+      margin-left: 260px;
+      flex: 1; min-height: 100vh;
+      display: flex; flex-direction: column;
+    }
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .topbar-title {
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 22px; font-weight: 700;
+      color: var(--accent); letter-spacing: 1px;
+    }
+    .topbar-meta {
+      display: flex; align-items: center; gap: 20px;
+      font-size: 12px; color: var(--muted);
+    }
+    .live-badge {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(0, 255, 136, 0.1);
+      border: 1px solid var(--green);
+      border-radius: 20px; padding: 4px 12px;
+      font-size: 12px; color: var(--green); font-weight: 600;
+    }
+    .live-badge .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--green); animation: pulse 1.5s infinite;
+    }
+    .page-content { flex: 1; padding: 28px; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 15px; font-weight: 700;
+      color: var(--accent); letter-spacing: 1px;
+    }
+    .card-body { padding: 20px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 9px 18px; border-radius: 6px;
+      font-size: 13px; font-weight: 600;
+      border: none; cursor: pointer;
+      text-decoration: none; letter-spacing: 0.5px;
+      transition: all 0.2s;
+    }
+    .btn-primary { background: var(--accent); color: #000; }
+    .btn-primary:hover { background: #00b8d9; }
+    .btn-danger  { background: var(--red); color: #fff; }
+    .btn-danger:hover { background: #cc2244; }
+    .btn-success { background: var(--green); color: #000; }
+    .btn-warning { background: var(--yellow); color: #000; }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── Signal Light Component ── */
+    .signal-light {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .signal-bulb {
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.15);
+    }
+    .signal-bulb.red    { background: #330000; }
+    .signal-bulb.yellow { background: #332200; }
+    .signal-bulb.green  { background: #003300; }
+    .signal-bulb.red.active    { background: var(--red); box-shadow: 0 0 18px var(--red); }
+    .signal-bulb.yellow.active { background: var(--yellow); box-shadow: 0 0 18px var(--yellow); }
+    .signal-bulb.green.active  { background: var(--green); box-shadow: 0 0 18px var(--green); }
+
+    /* ── Grid ── */
+    .grid { display: grid; }
+    .g-2 { grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    .g-3 { grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .g-4 { grid-template-columns: repeat(4, 1fr); gap: 20px; }
+    @media (max-width: 1200px) { .g-4 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 800px)  { .g-4, .g-3, .g-2 { grid-template-columns: 1fr; } }
+
+    /* ── Ambulance Alert Bar ── */
+    .amb-alert {
+      display: none;
+      background: linear-gradient(90deg, #cc0000, #ff4444, #cc0000);
+      background-size: 200% 100%;
+      animation: slide-bg 1s linear infinite;
+      color: #fff; font-weight: 700;
+      text-align: center; padding: 10px;
+      font-size: 15px; letter-spacing: 2px;
+    }
+    .amb-alert.show { display: block; }
+    @keyframes slide-bg {
+      0%   { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+
+    /* ── Misc ── */
+    .mono { font-family: 'Share Tech Mono', monospace; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 4px;
+      font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    }
+    .badge-green  { background: rgba(0,255,136,0.15); color: var(--green); border: 1px solid var(--green); }
+    .badge-red    { background: rgba(255,51,85,0.15);  color: var(--red);   border: 1px solid var(--red); }
+    .badge-yellow { background: rgba(255,204,0,0.15);  color: var(--yellow);border: 1px solid var(--yellow); }
+    .badge-blue   { background: rgba(0,212,255,0.1);   color: var(--accent);border: 1px solid var(--accent); }
+    .text-muted { color: var(--muted); }
+    .text-accent { color: var(--accent); }
+    .text-green { color: var(--green); }
+    .text-red   { color: var(--red); }
+    .mb-1 { margin-bottom: 8px; }
+    .mb-2 { margin-bottom: 16px; }
+    .mb-3 { margin-bottom: 24px; }
+    .mt-2 { margin-top: 16px; }
+    .flex { display: flex; }
+    .items-center { align-items: center; }
+    .gap-2 { gap: 12px; }
+    .gap-3 { gap: 20px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { padding: 10px 14px; background: rgba(0,212,255,0.07); color: var(--accent); font-size: 12px; text-align: left; letter-spacing: 1px; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 14px; border-bottom: 1px solid rgba(26,48,80,0.5); font-size: 13px; }
+    tr:hover td { background: rgba(0,212,255,0.03); }
+    input, select {
+      background: #0d1f35; border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; padding: 9px 12px;
+      font-size: 13px; width: 100%;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; letter-spacing: 1px; text-transform: uppercase; }
+    .form-group { margin-bottom: 16px; }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<div class="sidebar">
+  <div class="sidebar-logo">
+    <div class="ashoka">🔵 <span style="font-size:14px; font-family:'Rajdhani', sans-serif; font-weight:700">ATMS</span></div>
+    <div class="system-name">AI TRAFFIC MANAGEMENT</div>
+    <div class="gov-label">Government of India — Smart City</div>
+  </div>
+  <div class="tricolor-bar"></div>
+  <nav>
+    <div class="nav-section">Control</div>
+    <a href="/" class="nav-link {% if request.endpoint=='index' %}active{% endif %}">
+      <i class="bi bi-house-door"></i> Home
+    </a>
+    <a href="/setup" class="nav-link {% if request.endpoint=='setup' %}active{% endif %}">
+      <i class="bi bi-sliders"></i> Setup System
+    </a>
+    <a href="/feed_config" class="nav-link {% if request.endpoint=='feed_config' %}active{% endif %}">
+      <i class="bi bi-camera-video"></i> Configure Feeds
+    </a>
+    <a href="/dashboard" class="nav-link {% if request.endpoint=='dashboard' %}active{% endif %}">
+      <i class="bi bi-layout-wtf"></i> Live Dashboard
+      <span class="status-dot" id="system-dot"></span>
+    </a>
+
+    <div class="nav-section">Reports</div>
+    <a href="/logs" class="nav-link {% if request.endpoint=='logs' %}active{% endif %}">
+      <i class="bi bi-journal-text"></i> Event Logs
+    </a>
+    <a href="/analytics" class="nav-link {% if request.endpoint=='analytics' %}active{% endif %}">
+      <i class="bi bi-bar-chart-line"></i> Analytics
+    </a>
+  </nav>
+  <div class="sidebar-footer">
+    <div>Version 1.0 | AI Traffic System</div>
+    <div style="margin-top:4px; color: var(--accent)" id="clock" class="mono">--:--:--</div>
+  </div>
+</div>
+
+<!-- ── Main ── -->
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title">{% block topbar_title %}ATMS Dashboard{% endblock %}</div>
+    <div class="topbar-meta">
+      <div class="live-badge" id="live-badge">
+        <div class="dot"></div> SYSTEM OFFLINE
+      </div>
+      <span class="mono" id="top-clock">--:--:--</span>
+    </div>
+  </div>
+
+  <!-- Ambulance Global Alert Bar -->
+  <div class="amb-alert" id="amb-global-alert">
+    🚨 &nbsp; EMERGENCY VEHICLE DETECTED — PRIORITY SIGNAL ACTIVE &nbsp; 🚨
+  </div>
+
+  <div class="page-content">
+    {% block content %}{% endblock %}
+  </div>
+</div>
+
+<script>
+const socket = io();
+// Clock
+function updateClock() {
+  const now = new Date();
+  const t = now.toLocaleTimeString('en-IN', {hour12: false});
+  document.getElementById('clock').textContent = t;
+  const tc = document.getElementById('top-clock');
+  if (tc) tc.textContent = t;
+}
+setInterval(updateClock, 1000); updateClock();
+
+// System state
+socket.on('system_state', d => {
+  const dot = document.getElementById('system-dot');
+  const badge = document.getElementById('live-badge');
+  if (d.running) {
+    if (dot) { dot.classList.add('active'); }
+    if (badge) { badge.innerHTML = '<div class="dot"></div> LIVE'; }
+  }
+});
+socket.on('traffic_update', d => {
+  const badge = document.getElementById('live-badge');
+  if (badge) badge.innerHTML = '<div class="dot"></div> LIVE';
+  // Ambulance
+  let anyAmb = Object.values(d.lanes || {}).some(l => l.ambulance);
+  const bar = document.getElementById('amb-global-alert');
+  if (bar) { anyAmb ? bar.classList.add('show') : bar.classList.remove('show'); }
+  if (typeof onTrafficUpdate === 'function') onTrafficUpdate(d);
+});
+socket.on('ambulance_alert', d => {
+  const bar = document.getElementById('amb-global-alert');
+  if (bar) bar.classList.add('show');
+});
+</script>
+{% block scripts %}{% endblock %}
+<script src="/static/js/main.js"></script>
+</body>
+</html>

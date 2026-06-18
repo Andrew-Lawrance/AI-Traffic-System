@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}ROI Config{% endblock %}
+{% block topbar_title %}Lane ROI Configuration{% endblock %}
+
+{% block extra_head %}
+<style>
+  #roi-canvas { cursor: crosshair; display: block; border: 1px solid var(--border); border-radius: 6px; }
+  .point-list { font-family: 'Share Tech Mono', monospace; font-size: 12px; color: var(--muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="grid g-2">
+  <div class="card">
+    <div class="card-header"><i class="bi bi-bounding-box"></i> Draw Lane Boundary</div>
+    <div class="card-body">
+      <div class="form-group">
+        <label>Select Lane</label>
+        <select id="roi-lane" onchange="loadLaneFeed()">
+          {% for i in range(1, num_lanes + 1) %}
+          <option value="{{ i }}">Lane {{ i }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <canvas id="roi-canvas" width="640" height="360"></canvas>
+      <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="saveROI()"><i class="bi bi-save"></i> Save ROI</button>
+        <button class="btn btn-outline" onclick="clearROI()"><i class="bi bi-trash"></i> Clear</button>
+        <button class="btn btn-outline" onclick="undoPoint()"><i class="bi bi-arrow-counterclockwise"></i> Undo</button>
+      </div>
+      <div style="margin-top:10px; font-size:12px; color:var(--muted)">
+        Click on the video frame to define the lane boundary polygon. Click the first point to close the polygon.
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><i class="bi bi-list-ul"></i> Saved ROIs</div>
+    <div class="card-body">
+      <div id="roi-list">Loading...</div>
+      <div style="margin-top:16px">
+        <div style="font-size:12px; color:var(--muted); margin-bottom:8px; letter-spacing:1px; text-transform:uppercase">Current Points</div>
+        <div class="point-list" id="point-list">No points yet</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const canvas = document.getElementById('roi-canvas');
+const ctx = canvas.getContext('2d');
+let points = [];
+let bgImage = null;
+
+// Draw the background frame + polygon
+function redraw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (bgImage) ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
+
+  // Grid overlay
+  ctx.strokeStyle = 'rgba(0,212,255,0.08)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+  for (let y = 0; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+
+  if (points.length === 0) return;
+
+  // Fill polygon
+  ctx.fillStyle = 'rgba(0,212,255,0.15)';
+  ctx.strokeStyle = '#00d4ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  points.forEach(p => ctx.lineTo(p[0], p[1]));
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Points
+  points.forEach((p, i) => {
+    ctx.fillStyle = i === 0 ? '#ff3355' : '#00d4ff';
+    ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = '10px Share Tech Mono';
+    ctx.fillText(i+1, p[0]+8, p[1]+4);
+  });
+
+  // Update point list
+  document.getElementById('point-list').textContent =
+    points.map((p,i) => `P${i+1}: (${p[0]}, ${p[1]})`).join('  ·  ');
+}
+
+canvas.addEventListener('click', e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.round((e.clientX - rect.left) * canvas.width / rect.width);
+  const y = Math.round((e.clientY - rect.top) * canvas.height / rect.height);
+
+  // Check if closing polygon (click near first point)
+  if (points.length > 2) {
+    const dx = x - points[0][0], dy = y - points[0][1];
+    if (Math.sqrt(dx*dx + dy*dy) < 15) {
+      showToast('Polygon closed!', 'success', 1500);
+      redraw(); return;
+    }
+  }
+  points.push([x, y]);
+  redraw();
+});
+
+function undoPoint() { points.pop(); redraw(); }
+function clearROI()  { points = []; redraw(); }
+
+function saveROI() {
+  const lane = document.getElementById('roi-lane').value;
+  if (points.length < 3) { showToast('Need at least 3 points', 'warning'); return; }
+  api.post('/api/roi/save', { lane_id: parseInt(lane), points })
+    .then(d => { showToast(`ROI saved for Lane ${lane}`, 'success'); loadROIList(); });
+}
+
+function loadROIList() {
+  api.get('/api/roi/list').then(d => {
+    const el = document.getElementById('roi-list');
+    if (!d.rois || Object.keys(d.rois).length === 0) {
+      el.innerHTML = '<div style="color:var(--muted);font-size:13px">No ROIs configured yet.</div>'; return;
+    }
+    el.innerHTML = Object.entries(d.rois).map(([lid, pts]) =>
+      `<div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:13px">
+        <b style="color:var(--accent)">Lane ${lid}</b>
+        <span style="color:var(--muted); font-size:11px; font-family:'Share Tech Mono',monospace"> — ${pts.length} points</span>
+        <button class="btn btn-outline" style="padding:2px 8px;font-size:11px;margin-left:8px" onclick="loadROI(${lid})">Load</button>
+      </div>`
+    ).join('');
+  });
+}
+
+function loadROI(laneId) {
+  api.get(`/api/roi/get/${laneId}`).then(d => {
+    if (d.points) { points = d.points; redraw(); }
+  });
+}
+
+function loadLaneFeed() {
+  const lane = document.getElementById('roi-lane').value;
+  const img = new Image();
+  img.onload = () => { bgImage = img; redraw(); };
+  img.src = `/video_feed/${lane}`;
+  points = [];
+}
+
+// Initial load
+loadROIList();
+// Draw empty canvas
+redraw();
+</script>
+{% endblock %}

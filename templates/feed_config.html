@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Configure Feeds{% endblock %}
+{% block topbar_title %}Configure Lane Camera Feeds{% endblock %}
+
+{% block content %}
+<div style="max-width:760px; margin:0 auto">
+  <div class="card">
+    <div class="card-header"><i class="bi bi-camera-video"></i> Assign Video Source to Each Lane</div>
+    <div class="card-body">
+      <div style="background:rgba(0,212,255,0.06); border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:20px; font-size:13px; color:var(--muted)">
+        <i class="bi bi-info-circle text-accent"></i>
+        &nbsp;For each lane, provide either an <b style="color:var(--text)">RTSP camera URL</b> (for live cameras) or <b style="color:var(--text)">upload a video file</b> (MP4/AVI for testing). RTSP URL takes priority if both are given.
+      </div>
+
+      <form method="POST" action="/feed_config" enctype="multipart/form-data">
+        {% for i in range(1, num_lanes + 1) %}
+        <div class="card mb-2" style="border-color: rgba(0,212,255,0.2)">
+          <div class="card-header" style="font-size:14px">
+            <div style="display:flex; align-items:center; gap:10px">
+              <div style="width:28px;height:28px;border-radius:50%;background:rgba(0,212,255,0.15);border:1px solid var(--accent);display:flex;align-items:center;justify-content:center;font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--accent)">{{i}}</div>
+              Lane {{i}}
+            </div>
+          </div>
+          <div class="card-body" style="padding:16px">
+            <div class="grid g-2">
+              <div class="form-group" style="margin-bottom:0">
+                <label><i class="bi bi-wifi"></i> RTSP / HTTP Stream URL</label>
+                <input type="text" name="rtsp_lane_{{i}}" placeholder="rtsp://192.168.1.{{i+100}}:554/stream" />
+              </div>
+              <div class="form-group" style="margin-bottom:0">
+                <label><i class="bi bi-file-earmark-play"></i> Or Upload Video File</label>
+                <input type="file" name="video_lane_{{i}}" accept="video/*" style="padding:7px" />
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+
+        <div style="display:flex; gap:12px; margin-top:20px">
+          <button type="submit" class="btn btn-primary"><i class="bi bi-check2-all"></i> Save & Go to Dashboard</button>
+          <a href="/setup" class="btn btn-outline">← Back</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
